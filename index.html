@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CKD Risk Checker</title>
+<meta name="claude:search" content="A web form that estimates the chance of chronic kidney disease from 24 routine clinical results using a random forest model. You enter history, urine and blood test values, leave unknown ones empty, and press Predict to see a probability bar and a Likely CKD or CKD unlikely result. Example buttons load a typical sick and healthy patient. A student machine learning project demo, for education only.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Inter+Tight:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#eef1f3,#22272b);--ink:light-dark(#15191c,#e8ecef);--muted:light-dark(#5b646b,#9aa4ab);--line:light-dark(#cfd6db,#3a4247);--red:#c0392b;--blue:#2e86c1}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{padding:28px 16px 8px;max-width:1240px;margin:auto}
+h1{font:600 clamp(28px,4vw,40px)/1.08 "Inter Tight",Inter,sans-serif;margin:0 0 8px}
+header p{margin:0;color:var(--muted);max-width:70ch}
+main{max-width:1240px;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+#go{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600;padding-inline:26px}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:0 0 16px;padding:12px 16px 16px}
+legend{font-weight:600;padding:0 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 16px}
+label{display:block;font-size:14px;color:var(--muted);margin-bottom:3px}
+input,select{width:100%;font:inherit;font-size:16px;min-height:44px;padding:6px 10px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+aside{background:var(--panel);border-radius:10px;padding:20px;align-self:start;position:sticky;top:16px}
+@media(max-width:860px){aside{position:static}}
+aside h2{margin:0 0 10px;font:600 22px/1.2 "Inter Tight",Inter,sans-serif}
+.box{padding:18px;border-radius:8px;color:#fff;margin-bottom:12px}
+.box b{display:block;font-size:24px}.ckd{background:var(--red)}.not{background:var(--blue)}
+.bar{background:light-dark(#d9dee2,#3a4247);height:22px;border-radius:4px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--ink)}
+.note{color:var(--muted);font-size:13px}
+.wait{color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+<h1>CKD Risk Checker</h1>
+<p>Early detection of Chronic Kidney Disease. Enter the patient's routine results and press Predict. Leave a field empty if it was not measured; it is filled with the typical value from the training data.</p>
+</header>
+<main>
+<section>
+<div class="btns">
+<button id="exc" type="button">Example: typical CKD patient</button>
+<button id="exn" type="button">Example: typical healthy patient</button>
+<button id="clr" type="button">Clear all</button>
+</div>
+<form id="f">
+<fieldset><legend>History and vital signs</legend><div class="grid" id="g1"></div></fieldset>
+<fieldset><legend>Urine tests</legend><div class="grid" id="g2"></div></fieldset>
+<fieldset><legend>Blood tests</legend><div class="grid" id="g3"></div></fieldset>
+<button id="go" type="submit">Predict</button>
+</form>
+</section>
+<aside>
+<h2>Result</h2>
+<div id="res"><p class="wait">Loading the model…</p></div>
+<h2 style="margin-top:20px">About the model</h2>
+<p>Random forest (500 trees) trained on 320 patients from the UCI Chronic Kidney Disease dataset. On 80 test patients it classified all 80 correctly (accuracy 1.000, recall 1.000, ROC-AUC 1.000).</p>
+<p class="note">Most important predictors: urine specific gravity, haemoglobin, serum creatinine, urine albumin and packed cell volume.</p>
+<p class="note"><strong>For education only.</strong> The model was built on 400 patients from one hospital in India and has not been validated for clinical use. It must not replace a doctor's diagnosis.</p>
+<p class="note">Group 5 (Statistics), Machine Learning PBL, University of Rwanda.</p>
+</aside>
+</main>
+<script>
+{
+const NUM={age:["Age","years"],bp:["Blood pressure (diastolic)","mm Hg"],bgr:["Random blood glucose","mg/dl"],bu:["Blood urea","mg/dl"],sc:["Serum creatinine","mg/dl"],sod:["Sodium","mEq/L"],pot:["Potassium","mEq/L"],hemo:["Haemoglobin","g/dl"],pcv:["Packed cell volume","%"],wbcc:["White blood cell count","cells/mm3"],rbcc:["Red blood cell count","millions/mm3"]};
+const ORD={sg:["Urine specific gravity",["1.005","1.010","1.015","1.020","1.025"]],al:["Urine albumin (dipstick 0-5)",["0","1","2","3","4","5"]],su:["Urine sugar (dipstick 0-5)",["0","1","2","3","4","5"]]};
+const NY=[["No",0],["Yes",1]],NA_=[["Normal",0],["Abnormal",1]],NP=[["Not present",0],["Present",1]];
+const BIN={rbc:["Red blood cells in urine",NA_],pc:["Pus cells in urine",NA_],pcc:["Pus cell clumps",NP],ba:["Bacteria in urine",NP],htn:["Hypertension",NY],dm:["Diabetes mellitus",NY],cad:["Coronary artery disease",NY],appet:["Appetite",[["Good",0],["Poor",1]]],pe:["Pedal oedema (leg swelling)",NY],ane:["Anaemia",NY]};
+const groups={g1:["age","bp","htn","dm","cad","appet","pe","ane"],g2:["sg","al","su","rbc","pc","pcc","ba"],g3:["bgr","bu","sc","sod","pot","hemo","pcv","wbcc","rbcc"]};
+const field=v=>{
+  if(NUM[v]) return `<div><label for="${v}">${NUM[v][0]} (${NUM[v][1]})</label><input id="${v}" type="number" step="any" min="0" inputmode="decimal" placeholder="Unknown"></div>`;
+  const [lab,opts]=ORD[v]?[ORD[v][0],ORD[v][1].map(o=>[o,o])]:BIN[v];
+  return `<div><label for="${v}">${lab}</label><select id="${v}"><option value="">Unknown</option>${opts.map(([t,val])=>`<option value="${val}">${t}</option>`).join('')}</select></div>`;
+};
+for(const g in groups) document.getElementById(g).innerHTML=groups[g].map(field).join('');
+const all=Object.values(groups).flat();
+const res=document.getElementById('res');
+let M=null;
+function predict(inp){
+  const x=M.xNames.map(n=>inp[n]==null?M.median[n]:inp[n]);
+  let votes=0;
+  for(const t of M.trees){let k=0;while(t.st[k]!==-1){const v=t.v[k]-1;k=(x[v]<=t.s[k]?t.l[k]:t.r[k])-1;}if(t.p[k]===1)votes++;}
+  return votes/M.trees.length;
+}
+function read(){
+  const o={};let n=0;
+  for(const v of all){const el=document.getElementById(v);const s=el.value.trim();
+    if(s===''){o[v]=null;continue;}
+    const num=Number(s);if(Number.isFinite(num)){o[v]=num;n++;}else o[v]=null;}
+  return [o,n];
+}
+function show(){
+  if(!M) return;
+  const [o,n]=read(), p=predict(o), pct=Math.round(p*100), ckd=p>=0.5;
+  res.innerHTML=`<div class="box ${ckd?'ckd':'not'}"><b>${ckd?'Likely CKD':'CKD unlikely'}</b>Predicted probability of CKD: ${pct}%</div>
+  <div class="bar" role="img" aria-label="Probability ${pct}%"><i style="width:${pct}%"></i></div>
+  <p class="note">${n} of 24 values entered; the other ${24-n} were filled with typical values.${n<8?' Few values entered, so the result is less reliable.':''}</p>
+  <p>${ckd?'Refer the patient for kidney function tests (serum creatinine, eGFR, urine albumin) to confirm.':'No sign of CKD from these values. Re-check if the patient has hypertension, diabetes or symptoms.'}</p>`;
+}
+function fill(ex){for(const v of all){const el=document.getElementById(v);let val=ex?ex[v]:'';
+  if(ex&&v==='sg') val=Number(val).toFixed(3); else if(ex&&NUM[v]) val=Number(Number(val).toPrecision(10)); el.value=ex?String(val):'';}}
+document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();show();});
+document.getElementById('exc').addEventListener('click',()=>{if(M){fill(M.ex_ckd);show();}});
+document.getElementById('exn').addEventListener('click',()=>{if(M){fill(M.ex_not);show();}});
+document.getElementById('clr').addEventListener('click',()=>{fill(null);res.innerHTML='<p class="wait">Enter values and press Predict.</p>';});
+fetch('model.json').then(r=>r.json()).then(m=>{M=m;res.innerHTML='<p class="wait">Enter values and press Predict, or load an example.</p>';})
+  .catch(()=>{res.innerHTML='<p>The model could not be loaded. Reload the page.</p>';});
+}
+</script>
+</body>
+</html>
